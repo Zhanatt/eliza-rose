@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Елиза, я люблю тебя</title>
+<meta name="claude:search" content="Признание в любви для Елизы: 3D-роза на чёрном экране, сложенная из фразы «Елиза, я люблю тебя» на десятках языков. Роза распускается и взрывается словами, камера летит сквозь них и крупно выделяет фразу за фразой, затем слова собираются в бьющееся сердце и снова в розу. Сцену можно крутить и касаться, цвет меняется. Glyph rose, WebGL.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=JetBrains+Mono:wght@700&display=swap">
+<style>
+:root{--ink:#e9eef0;--dim:#8b989d;--line:#1d3a3a;--leaf:#4fe39a;--rose:#ff4f8b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);color-scheme:dark;font:16px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+@media(min-width:600px){#word{flex-basis:200px!important}}
+main{flex:1;min-height:0;position:relative}
+section{position:relative;pointer-events:none}section button{pointer-events:auto}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#hint{position:absolute;left:0;right:0;top:12px;margin:0;text-align:center;font-size:13px;color:var(--dim);pointer-events:none;transition:opacity 1.5s}
+#fail{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
+[hidden]{display:none!important}
+</style>
+<main>
+  <canvas id="c" role="img" aria-label="Вращающаяся роза, сложенная из слов «Елиза, я люблю тебя» на разных языках"></canvas>
+  <p id="hint">Крутите и касайтесь</p>
+  <p id="fail" hidden>Этот браузер не смог включить 3D-графику (WebGL 2). Откройте страницу в свежем Chrome или Safari.</p>
+</main>
+<style>
+section{padding:0 16px 14px;text-align:center}
+h1{margin:0;font:italic 600 clamp(32px,9.5vw,52px)/1.05 "Cormorant Garamond",Georgia,serif}
+#say{margin:8px 0 0;min-height:29px;font-size:19px;line-height:29px;color:#ff9dbf;transition:opacity .4s}
+#lang{margin:0;min-height:20px;font-size:13px;line-height:20px;color:var(--dim);transition:opacity .4s}
+.off{opacity:0}
+h1 span{display:inline-block;transition:color .5s,transform .5s,text-shadow .5s;color:#d9b9c5}
+h1 .on{color:#fff;transform:scale(1.05);text-shadow:0 0 22px var(--glow);transition-duration:.12s}
+.row{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:8px}
+#hues{display:flex}
+.row button{height:44px;padding:0 14px;border:1px solid #3a2830;border-radius:22px;background:none;cursor:pointer;font-size:15px}
+#hues button{width:44px;padding:0;border:0;display:grid;place-items:center}
+#hues button::before{content:"";width:20px;height:20px;border-radius:50%;background:var(--h)}
+#hues [aria-pressed=true]::before{outline:2px solid var(--ink);outline-offset:3px}
+</style>
+<section>
+  <h1><span>Елиза,</span> <span>я</span> <span>люблю</span> <span>тебя</span></h1>
+  <p id="say" dir="auto"></p>
+  <p id="lang"></p>
+  <div class="row">
+    <div id="hues" role="group" aria-label="Цвет лепестков"></div>
+    <button type="button" id="again">Заново</button>
+  </div>
+</section>
+
+<script id="shape" type="x-shader">
+vec3 petal(float k, float u, float v){
+  float f = k / (PETALS - 1.);
+  float turn = k * 2.39996;
+  v *= 1. - .16*pow(abs(u), 4.) - .07*u*u;
+  float wide = mix(1.7, .82, f) * mix(.5, 1., smoothstep(0., .5, v));
+  float cup = mix(.07, .66, pow(f, .85)) * mix(.42, 1., open);
+  float lean = f*f * open;
+  float r = cup * (1. - pow(1. - v, 2.4)) + lean*.36*v*v;
+  float y = mix(1.06, 1.02, f) * pow(v, 1.2) - .12*f;
+  float curl = pow(v, 5.) * mix(.03, .22, f) * open;
+  r += curl;
+  y -= curl*.8 + lean*.26*v*v;
+  y -= .20*lean * u*u * v*v*v;
+  y += .035*sin(4.*u + 7.*k) * v*v*v * f;
+  r *= 1. + .035*sin(6.*u + 3.*k) * v;
+  float a = turn + u*wide;
+  return vec3(r*sin(a), y, r*cos(a));
+}
+vec3 sepal(float k, float u, float v){
+  float a = k*1.2566 + u*.55*(1. - v*v);
+  float r = .05 + .52*v;
+  return vec3(r*sin(a), -.17 + .10*sin(v*3.) - .26*v*v, r*cos(a));
+}
+vec3 bulb(float u, float v){
+  float a = u*PI, r = .05 + .15*sin(v*2.2);
+  return vec3(r*sin(a), -.42 + .30*v, r*cos(a));
+}
+vec3 stem(float u, float v){
+  float a = u*PI, y = mix(-2.45, -.38, v);
+  float bend = .09*sin((y + .38)*1.5);
+  return vec3(bend + .05*sin(a), y, .05*cos(a));
+}
+vec3 leaf(float k, float u, float v){
+  float a = 1.75 + k*2.5, s = k > 1.5 ? .72 : 1.;
+  float y = -1.55 + k*.42 - step(1.5, k)*1.25;
+  float side = u * .23*s * sin(PI*pow(v, .75));
+  float out_ = .04 + s*(1.0*v);
+  float up = s*(.62*sin(v*2.5) - .30*v*v) + abs(side)*.45;
+  vec2 d = vec2(sin(a), cos(a));
+  vec2 xz = d*out_ + vec2(d.y, -d.x)*side;
+  return vec3(xz.x + .09*sin((y + .38)*1.5), y + up, xz.y);
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i), cv=$('c'), calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false});
+const HUES=[['Розовая','#ff4f8b'],['Красная','#ff2b3a'],['Белая','#f4eef2'],['Золотая','#ffb52e'],['Синяя','#4a8bff']];
+const PETALS=26, SRC=$('shape').textContent.trim();
+let hue=0;
+/* код языка | название | фраза */
+const SAY=`ky|кыргызча|Елиза, мен сени сүйөм
+en|English|Eliza, I love you
+kk|қазақша|Елиза, мен сені сүйемін
+fr|français|Eliza, je t’aime
+zh|中文|伊丽莎，我爱你
+es|español|Eliza, te amo
+ar|العربية|إليزا، أحبك
+it|italiano|Eliza, ti amo
+ja|日本語|エリザ、愛してる
+de|Deutsch|Eliza, ich liebe dich
+tr|Türkçe|Eliza, seni seviyorum
+ko|한국어|엘리자, 사랑해
+pt|português|Eliza, eu te amo
+uz|oʻzbekcha|Eliza, men seni sevaman
+hi|हिन्दी|एलिज़ा, मैं तुमसे प्यार करता हूँ
+uk|українська|Еліза, я тебе кохаю
+el|ελληνικά|Ελίζα, σ’ αγαπώ
+tg|тоҷикӣ|Елиза, ман туро дӯст медорам
+ka|ქართული|ელიზა, მიყვარხარ
+pl|polski|Eliza, kocham cię
+tt|татарча|Елиза, мин сине яратам
+he|עברית|אליזה, אני אוהב אותך
+nl|Nederlands|Eliza, ik hou van je
+hy|հայերեն|Էլիզա, ես սիրում եմ քեզ
+az|azərbaycanca|Eliza, mən səni sevirəm
+fa|فارسی|الیزا، دوستت دارم
+sv|svenska|Eliza, jag älskar dig
+mn|монгол|Элиза, би чамд хайртай
+vi|Tiếng Việt|Eliza, anh yêu em
+be|беларуская|Эліза, я цябе кахаю
+th|ไทย|เอลิซา ผมรักคุณ
+cs|čeština|Elizo, miluji tě
+tk|türkmençe|Eliza, men seni söýýärin
+fi|suomi|Eliza, minä rakastan sinua
+ur|اردو|الیزا، میں تم سے پیار کرتا ہوں
+bg|български|Елиза, обичам те
+hu|magyar|Eliza, szeretlek
+ba|башҡортса|Елиза, мин һине яратам
+no|norsk|Eliza, jeg elsker deg
+bn|বাংলা|এলিজা, আমি তোমাকে ভালোবাসি
+ro|română|Eliza, te iubesc
+id|Bahasa Indonesia|Eliza, aku cinta kamu
+sr|српски|Елиза, волим те
+da|dansk|Eliza, jeg elsker dig
+ta|தமிழ்|எலிசா, நான் உன்னை காதலிக்கிறேன்
+sk|slovenčina|Eliza, ľúbim ťa
+lt|lietuvių|Eliza, aš tave myliu
+sw|Kiswahili|Eliza, nakupenda
+lv|latviešu|Eliza, es tevi mīlu
+am|አማርኛ|ኤሊዛ፣ እወድሻለሁ
+et|eesti|Eliza, ma armastan sind
+hr|hrvatski|Eliza, volim te
+tl|Tagalog|Eliza, mahal kita
+is|íslenska|Eliza, ég elska þig
+sl|slovenščina|Eliza, ljubim te
+ga|Gaeilge|Eliza, is tú mo ghrá
+ca|català|Eliza, t’estimo
+sq|shqip|Eliza, të dua
+eu|euskara|Eliza, maite zaitut
+haw|ʻōlelo Hawaiʻi|Eliza, aloha au iā ʻoe
+eo|Esperanto|Eliza, mi amas vin
+la|Latina|Eliza, te amo`.split('\n').map(l=>l.split('|')), RU='Елиза, я люблю тебя', ALL=[['ru','русский',RU],...SAY];
+
+/* ---------- раскладка символов по поверхностям ---------- */
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const inst=[], mirror=[], parts=[];
+const born=(p,k,v,r)=>p==0?2.7+k/PETALS*2.1+v*.5+r*.7:p==1?2.3+v*.4+r*.3:p==2?1.9+r*.4:p==3?v*1.5+r*.5:1.1+k*.3+v*.8+r*.4;
+function lay(p,k,rows,cols,taper){
+  parts.push([p,k]);
+  for(let j=0;j<rows;j++){
+    const v=(j+.5)/rows, n=Math.max(2,Math.round(cols*(taper?taper(v):1)));
+    for(let i=0;i<n;i++){
+      const u=(i+.5)/n*2-1, r=rnd(); mirror.push(inst.length/8+n-1-2*i);
+      inst.push(p,k,u,v, 1/n,.5/rows, r,born(p,k,v,r));
+    }
+  }
+}
+for(let k=0;k<PETALS;k++){const f=k/(PETALS-1); lay(0,k,Math.round(22+10*f),Math.round(13+60*f),v=>.45+.55*Math.min(1,v*1.7))}
+for(let k=0;k<5;k++)lay(1,k,16,14,v=>1.05-v);
+lay(2,0,8,27); lay(3,0,58,12);
+for(let k=0;k<3;k++)lay(4,k,35,18,v=>Math.sin(Math.PI*Math.pow(v,.75)));
+for(let i=0;i<420;i++){const r=rnd();inst.push(5,i,rnd()*2-1,rnd(),0,0,r,7+r*3)}
+const N=inst.length/8; 
+
+if(!gl){$('fail').hidden=false}
+else{
+/* ---------- шейдеры ---------- */
+const HEAD=`#version 300 es
+precision highp float;
+#define PI 3.14159265
+#define PETALS ${PETALS}.
+uniform vec3 aim; uniform float fov,rose,T,open,boom,yaw,pitch,dist,asp,shift; uniform vec3 tint;
+`;
+const POSE=SRC+`
+vec3 surf(float p,float k,vec2 q){
+  return p<.5?petal(k,q.x,q.y):p<1.5?sepal(k,q.x,q.y):p<2.5?bulb(q.x,q.y):p<3.5?stem(q.x,q.y):leaf(k,q.x,q.y);
+}
+vec3 cam(vec3 p){
+  p-=aim; float c=cos(yaw),s=sin(yaw); p=vec3(c*p.x+s*p.z,p.y,c*p.z-s*p.x);
+  c=cos(pitch);s=sin(pitch); p=vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z); p.z-=dist; return p;
+}
+vec4 proj(vec3 p){return vec4(p.x*fov/asp,p.y*fov+shift*-p.z,(-p.z-dist)*.2*-p.z*.5,-p.z);}
+vec3 color(float p,float k,vec2 q,vec3 n,vec3 pos){
+  vec3 L=normalize(vec3(-.45,.75,.6)); float d=dot(n,L); d=max(d,-d*.55);
+  if(p<.5||p>4.5){float deep=mix(.22,1.,smoothstep(.15,.95,q.y));
+    vec3 c=tint*(.28+1.35*d)*deep; return c+mix(tint,vec3(1),.35)*pow(q.y,7.)*.5;}
+  vec3 g=vec3(.16,.90,.52); if(p<2.5)g*=.42; return g*(.25+1.2*d);
+}
+`;
+const mk=(vs,fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);const u={};for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i--;){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}return{p,u}};
+
+const glyph=mk(HEAD+`
+layout(location=0)in vec4 a; layout(location=1)in vec4 b; layout(location=2)in vec2 ch;
+out vec2 uv; out vec3 col; out float al;
+`+POSE+`
+vec3 dir(float r,float s){return normalize(fract(sin(vec3(r*91.7+s,r*47.3+s*2.,r*73.1+s*3.))*4375.5)*2.-1.+.001);}
+void main(){
+  vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
+  float p=a.x,k=a.y,r=b.z; vec3 P,U,V,n; al=1.;
+  if(p>4.5){
+    float t=fract(T*.05*(.5+r)+a.w), an=a.z*PI+T*.12;
+    P=vec3(sin(an),0,cos(an))*(.5+1.2*fract(r*17.))+vec3(0,-.5+2.2*t,0);
+    U=vec3(cos(yaw+T*r),.2,sin(yaw+T*r))*.024; V=vec3(0,.032,0); n=vec3(0,.8,.6);
+    al=smoothstep(b.w,b.w+2.,T)*sin(t*PI)*.9; a.w;
+    col=tint*(.35+.65*fract(r*31.));
+  }else{
+    vec2 c=a.zw; float e=.012; P=surf(p,k,c);
+    vec3 du=(surf(p,k,c+vec2(e,0))-surf(p,k,c-vec2(e,0)))/(2.*e), dv=(surf(p,k,c+vec2(0,e))-surf(p,k,c-vec2(0,e)))/(2.*e);
+    n=normalize(cross(du,dv)+1e-6);
+    float lu=length(du)+1e-5, lv=length(dv)+1e-5;
+    U=du/lu*min(lu*b.x,.021); V=dv/lv*min(lv*b.y*1.05,.026);
+    float g=clamp((T-b.w)/1.1,0.,1.), h=1.-pow(1.-g,3.);
+    vec3 s=vec3(P.x*.35,-2.9+r*1.4,P.z*.35)+dir(r,k)*.22;
+    float w=(1.-h)*3.*(r-.3); mat2 R=mat2(cos(w),sin(w),-sin(w),cos(w));
+    P=mix(s,P,h); P.xz=R*P.xz;
+    al=smoothstep(0.,.25,g);
+    al*=rose; P+=(dir(r,c.x*5.)+vec3(0,.25,0))*boom*(.35+1.5*r);
+    vec3 cn=cam(n+aim); cn.z+=dist;
+    col=color(p,k,c,cn,P)*(.72+.5*fract(r*53.)); col+=tint*(1.-h)*.3*step(p,.5);
+  }
+  vec3 c0=cam(P), eu=cam(P+U)-c0, ev=cam(P+V)-c0; bool fx=eu.x<0., fy=ev.y<0.;
+  vec3 e=cam(P+U*q.x+V*q.y); e.z+=.014; gl_Position=proj(e);
+  float id=fx?ch.y:ch.x; if(fx)q.x=-q.x; if(fy)q.y=-q.y; uv=(vec2(mod(id,32.),floor(id/32.))+vec2(q.x*.5+.5,.5-q.y*.5))/vec2(32.,64.);
+}`,`#version 300 es
+precision highp float; uniform sampler2D atlas; in vec2 uv; in vec3 col; in float al; out vec4 o;
+void main(){float m=min(1.,texture(atlas,uv,-.7).a*1.9)*al; if(m<.03)discard; o=vec4(col*m,m);}`);
+
+const sheet=mk(HEAD+`layout(location=0)in vec4 a; out vec3 col; out float g;
+`+POSE+`
+void main(){
+  vec3 P=surf(a.x,a.y,a.zw); float e=.012,k=a.y,p=a.x; vec2 c=a.zw;
+  vec3 n=normalize(cross(surf(p,k,c+vec2(e,0))-surf(p,k,c-vec2(e,0)),surf(p,k,c+vec2(0,e))-surf(p,k,c-vec2(0,e)))+1e-7);
+  vec3 cn=cam(n+aim); cn.z+=dist; col=color(p,k,c,cn,P)*.11;
+  float t=p<.5?2.7+k/PETALS*2.1+c.y*.5+.7:p<1.5?2.6+c.y*.4:p<2.5?2.3:p<3.5?c.y*1.5+.5:1.5+k*.3+c.y*.8;
+  g=T-t-.9-boom*99.-(1.-rose)*99.; vec3 q=cam(P); q.z-=.006; gl_Position=proj(q);
+}`,`#version 300 es
+precision highp float; in vec3 col; in float g; out vec4 o; void main(){if(g<0.)discard; o=vec4(col*min(1.,g*2.),1);}`);
+
+const words=mk(HEAD+`
+layout(location=0)in vec4 a; layout(location=1)in vec4 b; layout(location=2)in vec4 c;
+uniform float V,B,beat,hl,only,selH,sel; out vec2 uv; out vec3 col; out float al,halo; flat out vec2 cell; out vec2 edge;
+`+POSE+`
+void main(){
+  vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; float r=b.w, slot=a.w;
+  float v=smoothstep(0.,1.,clamp(V*1.7-r*.7,0.,1.)), h=smoothstep(0.,1.,clamp(B*1.6-fract(r*7.)*.6,0.,1.));
+  vec3 cloud=a.xyz+vec3(sin(T*.5+r*40.),cos(T*.4+r*70.),sin(T*.3+r*20.))*.07;
+  vec3 heart=b.xyz*(1.+.09*beat)+vec3(0,-.55,0);
+  vec3 seed=vec3(sin(r*90.),cos(r*50.),cos(r*130.))*vec3(.7,.45,.7);
+  vec3 W=mix(cloud,heart,h); W+=vec3(sin(r*60.),cos(r*33.),0)*sin(h*PI)*.5;
+  vec3 e=cam(mix(seed,W,v)); bool me=abs(float(gl_InstanceID)-sel)<.5; float z=-e.z;
+  float H=mix(.075*(.7+.9*fract(r*11.)),.027*(.8+.5*fract(r*11.)),h)*(.3+.7*v);
+  al=v*mix(c.y,1.,h)*smoothstep(.35,1.1,z)*mix(smoothstep(6.5,2.5,z),1.,h); al*=mix(.62,.08+.6*smoothstep(-.3,.7,e.z+dist),h);
+  col=mix(tint*tint,mix(tint,vec3(1),.5*fract(r*31.)),fract(r*23.))*.85*(1.+.5*beat*h)*(1.-.62*hl); halo=0.;
+  if(only>.5){ H=me?mix(H,selH,hl):0.; al=max(al,min(1.,hl)); col=mix(col/(1.-.62*min(hl,1.)),vec3(1.,.96,.97),min(1.,hl)); halo=.6*min(1.,hl); }
+  else if(me&&hl>0.)H=0.;
+  e.xy+=q*vec2(H*c.x,H)*vec2(1.06,1.5); gl_Position=proj(e); gl_Position.z=0.;
+  vec2 k=vec2(q.x*1.06*c.x*.5/12.+.5,.5-q.y*.5); uv=vec2(k); col*=1.; al*=1.; 
+  cell=vec2(mod(slot,4.),floor(slot/4.)); edge=q;
+}`,`#version 300 es
+precision highp float; uniform sampler2D atlas; in vec2 uv,edge; in vec3 col; in float al,halo; flat in vec2 cell; out vec4 o;
+void main(){vec2 k=clamp(uv,vec2(.004),vec2(.996)); float m=min(1.,textureGrad(atlas,(cell+k)/vec2(4,16),dFdx(uv)/vec2(4,16)*.7,dFdy(uv)/vec2(4,16)*.7).a*1.15)*al;
+  if(uv.y<0.||uv.y>1.)m=0.; vec2 d=smoothstep(1.,.3,abs(edge)); float g=halo*d.x*d.y; o=vec4(col*m,max(m,g)); if(o.a<.01)discard;}`);
+
+const FULL=`#version 300 es
+out vec2 uv; void main(){uv=vec2(gl_VertexID&1,gl_VertexID>>1)*2.; gl_Position=vec4(uv*2.-1.,0,1);}`;
+const blur=mk(FULL,`#version 300 es
+precision highp float; uniform sampler2D t; uniform vec2 d; in vec2 uv; out vec4 o;
+void main(){vec4 s=vec4(0);float w=0.;for(int i=-6;i<=6;i++){float g=exp(-float(i*i)/14.);s+=texture(t,uv+d*float(i))*g;w+=g;}o=s/w;}`);
+const mix_=mk(FULL,`#version 300 es
+precision highp float; uniform sampler2D t,b; uniform vec3 tint; uniform float heat,asp,shift,glow; in vec2 uv; out vec4 o;
+void main(){vec2 p=(uv*2.-1.-vec2(0,shift))*vec2(asp,1)/max(asp,.75); float d=dot(p,p);
+  vec3 bg=tint*tint*heat*(.30*exp(-d*1.3)+.10*exp(-d*.35));
+  bg+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5)/255.;
+  float cap=mix(.08,1.,smoothstep(shift*.85,shift*1.2,uv.y));
+  o=vec4(bg*mix(.55,1.,cap)+(texture(t,uv).rgb+texture(b,uv).rgb*glow)*cap,1);}`);
+
+/* ---------- буферы ---------- */
+const buf=(d,loc,n,div)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);if(loc!=null){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(loc,div)}return b};
+const va=gl.createVertexArray(); gl.bindVertexArray(va);
+buf(new Float32Array(inst));
+for(const l of[0,1]){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,32,l*16);gl.vertexAttribDivisor(l,1)}
+const chars=new Float32Array(N*2), cb=buf(chars,2,2,1);
+const vs=gl.createVertexArray(); gl.bindVertexArray(vs);
+const G=22, sv=[];
+for(const[p,k]of parts)for(let j=0;j<G;j++)for(let i=0;i<G;i++)for(const[x,y]of[[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]])sv.push(p,k,(i+x)/G*2-1,(j+y)/G);
+buf(new Float32Array(sv),0,4,0); const SN=sv.length/4;
+const none=gl.createVertexArray();
+/* целые фразы: первые CLOUD видны в полёте, все вместе складывают сердце */
+const CLOUD=ALL.length*6, WN=1500, wa=[], wb=[], wc=new Float32Array(WN*4);
+const edge=t=>[1.12*Math.sin(t)**3,(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)+1.5)/14.5], ring=Array.from({length:72},(_,i)=>edge(i/72*6.28319));
+const inside=(x,y)=>{let c=false;for(let i=0,j=71;i<72;j=i++){const[a,b]=ring[i],[d,e]=ring[j];if(b>y!=e>y&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c};
+for(let i=0;i<WN;i++){
+  const slot=i<CLOUD?i%ALL.length:(rnd()<.35?0:Math.floor(rnd()*ALL.length));
+  wa.push((rnd()*2-1)*2.5,-.5+(rnd()*2-1)*2,(rnd()*2-1)*2.2,slot);
+  /* слово целиком внутри сердца: проверяем оба его конца */
+  const hw=Math.min(.36,.024*(ALL[slot][2].length*.42+.2));
+  let x,y,z,n=0; do{x=(rnd()*2-1)*1.12; y=rnd()*2.05-1.1; z=(rnd()*2-1)*.5*Math.sqrt(Math.max(.05,1-(x*x+y*y)/1.5))}while(++n<4000&&!(inside(x-hw,y)&&inside(x+hw,y)));
+  wb.push(x*1.12,y*1.12,z*1.12,rnd()); wc[i*4]=5; wc[i*4+1]=i<CLOUD?1:0;
+}
+const vw=gl.createVertexArray(); gl.bindVertexArray(vw);
+buf(new Float32Array(wa),0,4,1); buf(new Float32Array(wb),1,4,1); const wcb=buf(wc,2,4,1);
+const watlas=gl.createTexture(), ratio=[];
+function phrases(){
+  const k=document.createElement('canvas'); k.width=4096; k.height=2048; const x=k.getContext('2d');
+  x.textAlign='center'; x.textBaseline='middle'; x.fillStyle='#fff';
+  ALL.forEach(([,,t],i)=>{
+    x.font='italic 600 84px "Cormorant Garamond",Georgia,"Times New Roman",serif'; const w=x.measureText(t).width, q=Math.min(1,960/w);
+    x.save(); x.translate((i%4+.5)*1024,((i>>2)+.5)*128); x.scale(q,q); x.fillText(t,0,0); x.restore(); ratio[i]=(w*q+24)/(128/1.5);
+  });
+  gl.bindTexture(gl.TEXTURE_2D,watlas); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,k); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  for(let i=0;i<WN;i++)wc[i*4]=ratio[wa[i*4+3]];
+  gl.bindBuffer(gl.ARRAY_BUFFER,wcb); gl.bufferSubData(gl.ARRAY_BUFFER,0,wc);
+}
+phrases(); document.fonts?.load('italic 600 84px "Cormorant Garamond"','aЖү').then(phrases,()=>{});
+
+/* ---------- буквы ---------- */
+const atlas=gl.createTexture();
+/* Простые алфавиты кладём по букве в ячейку; слитные (арабский, хинди…) рисуем строкой и режем на ячейки */
+function letters(){
+  const S=48,k=document.createElement('canvas'); k.width=S*32; k.height=S*64; const x=k.getContext('2d');
+  x.textAlign='center'; x.textBaseline='middle'; x.fillStyle='#fff';
+  let next=0; const map=new Map(), stream=[];
+  const cell=c=>{
+    if(map.has(c))return map.get(c); const id=next++; map.set(c,id);
+    x.font='700 44px "JetBrains Mono",ui-monospace,Menlo,sans-serif'; x.save(); x.translate((id%32+.5)*S,((id>>5)+.53)*S);
+    x.scale(Math.min(1.5,43/Math.max(8,x.measureText(c).width)),1); x.fillText(c,0,0); x.restore(); return id};
+  const strip=t=>{
+    if(!map.has(t)){
+      x.font='700 34px system-ui,sans-serif'; const w=x.measureText(t).width, n=Math.min(32,Math.ceil(w*1.25/S));
+      if(next%32+n>32)next+=32-next%32; const id=next; next+=n;
+      x.save(); x.translate((id%32+n/2)*S,((id>>5)+.52)*S); x.scale(n*S*.98/w,1); x.fillText(t,0,0); x.restore();
+      map.set(t,Array.from({length:n},(_,i)=>id+i));
+    } return map.get(t)};
+  const add=t=>{ /[\u0590-\u08ff\u0900-\u0dff\u0e00-\u0eff]/.test(t)?stream.push(...strip(t)):[...t.normalize('NFC')].forEach(c=>stream.push(cell(c))); stream.push(cell(' '),cell('♥\ufe0e'),cell(' ')) };
+  SAY.forEach(([,,t],i)=>{if(i%3==0)add(RU);add(t)});
+  gl.bindTexture(gl.TEXTURE_2D,atlas); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,k); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  for(let i=0;i<N;i++){chars[i*2]=stream[i%stream.length];chars[i*2+1]=stream[(mirror[i]??i)%stream.length]}
+  gl.bindBuffer(gl.ARRAY_BUFFER,cb); gl.bufferSubData(gl.ARRAY_BUFFER,0,chars);
+}
+letters(); document.fonts?.load('700 44px "JetBrains Mono"','aЖүσ').then(letters,()=>{});
+
+/* ---------- экранные текстуры ---------- */
+let W=0,H=0,mainH=1,A,Q,C;
+function target(w,h,depth,old){
+  if(old){gl.deleteTexture(old.t);gl.deleteFramebuffer(old.f);old.d&&gl.deleteRenderbuffer(old.d)}
+  const t=gl.createTexture(),f=gl.createFramebuffer(); let d; gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,f); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  if(depth){d=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d)}
+  return{t,f,d,w,h};
+}
+function size(){
+  const r=Math.min(devicePixelRatio||1,2), w=Math.max(2,Math.round(cv.clientWidth*r)), h=Math.max(2,Math.round(cv.clientHeight*r));
+  if(w===W&&h===H)return; W=cv.width=w; H=cv.height=h; mainH=Math.min(h,Math.max(2,cv.parentNode.clientHeight*r)); A=target(w,h,1,A); Q=target(w>>2||1,h>>2||1,0,Q); C=target(w>>2||1,h>>2||1,0,C);
+}
+
+/* ---------- сценарий: роза → полёт по словам → сердце → роза ---------- */
+let scene='rose', st=0, first=true, V=0, B=0, rose=1, heat=.2, hl=0, sel=-1, ai=0, left=0, wordT=0, li=0, capT=0, beat=0, bw=-1;
+const SHOTS=9, SHOT=1.65, aim=[0,-.6,0], aimTo=[0,-.6,0]; let far=7, farTo=7, tilt=.42;
+const caption=i=>{const[l,n,t]=ALL[i];$('say').lang=l;$('say').textContent=t;$('lang').textContent=n;$('say').className=$('lang').className=''; capT=0};
+function go(n){
+  scene=n; st=0; hl=0; sel=-1;
+  if(n==='fly'){B=0; left=SHOTS; wordT=SHOT-.9; aimTo[0]=aimTo[2]=0; aimTo[1]=-.5; tilt=.06}
+  if(n==='heart'){tilt=.04; aimTo[0]=aimTo[2]=0; aimTo[1]=-.6}
+  if(n==='rose'){tilt=.42; aimTo[0]=aimTo[2]=0; aimTo[1]=-.6; first=false}
+}
+function next(){
+  if(!left--){go('heart');return}
+  const slot=ai++%ALL.length; let best=1e9;
+  for(let k=0;k<6;k++){const i=slot+k*ALL.length, x=wa[i*4]-aim[0], y=wa[i*4+1]-aim[1], z=wa[i*4+2]-aim[2], d=Math.abs(Math.hypot(x,y,z)-1.5); if(d<best){best=d;sel=i}}
+  hl=0; wordT=0; caption(slot);
+}
+const pulse=t=>{t%=1.05; return Math.exp(-((t-.12)**2)/.0035)+.65*Math.exp(-((t-.36)**2)/.005)};
+function direct(dt){
+  st+=dt; const s=(a,b,k)=>a+(b-a)*(1-Math.exp(-dt*k)), fit=Math.max(1,.94/Math.min(W/mainH,1)*.94);
+  if(scene==='rose'){
+    if(st>(first?12.5:7)&&!calm)go('fly');
+    V=Math.max(0,V-dt/1.1); goal=V>.35?1.2:0; rose=s(rose,V>.6?0:1,3); farTo=6.6*Math.max(1,.76/Math.min(W/mainH,1)); heat=s(heat,.22,1.5);
+  }else if(scene==='fly'){
+    V=Math.min(1,V+dt/1.3); goal=1.5; rose=s(rose,0,2.2); heat=s(heat,1,2); farTo=2.5; wordT+=dt; if(wordT>SHOT)next();
+    if(sel>=0){for(let k=0;k<3;k++)aimTo[k]=wa[sel*4+k]; const x=Math.min(1,wordT/.5), y=x-1; hl=wordT<SHOT-.22?1+2.4*y*y*y+1.4*y*y:Math.max(0,(SHOT-wordT)/.22)}
+  }else{
+    B=Math.min(1,B+dt/1.7); V=1; rose=0; goal=0; heat=s(heat,1+.5*beat,14); farTo=5.5*fit;
+    if(st>10)go('rose');
+  }
+  beat=scene==='heart'&&B>.75?pulse(st):s(beat,0,8);
+  for(let k=0;k<3;k++)aim[k]=s(aim[k],aimTo[k],scene==='fly'?6.5:2.4);
+  far=s(far,farTo,scene==='fly'?2.4:1.9);
+  if(!drag){
+    pitch=s(pitch,tilt,1.2);
+    if(scene==='heart'){const to=.38*Math.sin(st*.8), d=((to-yaw+Math.PI)%6.28319+6.28319)%6.28319-Math.PI; yaw+=d*(1-Math.exp(-dt*2.2))}
+  }
+  /* подпись: в полёте идёт за камерой, иначе листает языки сама */
+  capT+=dt; if(scene!=='fly'){if(capT>2.2)$('say').className=$('lang').className='off'; if(capT>2.6){li=li%SAY.length+1;caption(li)}}
+  const w=Math.floor(performance.now()/525)%5; if(w!==bw){bw=w;[...document.querySelectorAll('h1 span')].forEach((e,i)=>e.className=i===w?'on':'')}
+}
+/* ---------- кадр ---------- */
+let T=calm?20:0, yaw=.5, pitch=.42, vy=0, zoom=1, boom=0, goal=0, last=0, drag=null;
+const ease=x=>(x=Math.min(1,Math.max(0,x)),x*x*(3-2*x));
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+function set({p,u}){
+  gl.useProgram(p); const asp=W/H, o=.12+.88*ease((T-5.8)/3.6)+(calm?0:.03*Math.sin(T*.7)*ease((T-9)/2));
+  const v={fov:3*mainH/H,rose,V,B,beat,hl,sel,T,open:o,boom,yaw,pitch,asp,dist:far/zoom,shift:1-mainH/H}
+  v.selH=sel<0?0:Math.min(.42,.84*v.dist*asp/v.fov/ratio[wa[sel*4+3]]/1.06);
+  for(const n in v)u[n]&&gl.uniform1f(u[n],v[n]); u.tint&&gl.uniform3fv(u.tint,rgb(HUES[hue][1])); u.aim&&gl.uniform3fv(u.aim,aim);
+}
+function pass(pr,to,tex,dx,dy){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,to?to.f:null); gl.viewport(0,0,to?to.w:W,to?to.h:H); gl.useProgram(pr.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,tex.t); gl.uniform1i(pr.u.t,0);
+  if(pr.u.d)gl.uniform2f(pr.u.d,dx,dy); else{gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,C.t);gl.uniform1i(pr.u.b,1);gl.uniform3fv(pr.u.tint,rgb(HUES[hue][1]));gl.uniform1f(pr.u.heat,heat);gl.uniform1f(pr.u.asp,W/H);gl.uniform1f(pr.u.shift,1-mainH/H);gl.uniform1f(pr.u.glow,1.35-.75*V-.3*B*V);gl.activeTexture(gl.TEXTURE0)}
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000||0); last=now;
+  if(!calm)T+=dt; if(!drag){yaw+=(calm||scene==='heart'?0:(scene==='fly'?.1:.3)*dt)+vy*dt; vy*=Math.pow(.05,dt)}
+  boom+=(goal-boom)*(1-Math.exp(-dt*(goal?3.2:2.6))); if(boom<.002)boom=0;
+  size(); direct(dt);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,A.f); gl.viewport(0,0,W,H); gl.clearColor(0,0,0,1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  set(sheet); gl.bindVertexArray(vs); gl.drawArrays(gl.TRIANGLES,0,SN);
+  gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  set(glyph); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,atlas); gl.uniform1i(glyph.u.atlas,0);
+  gl.bindVertexArray(va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,N);
+  if(V>0){
+    gl.disable(gl.DEPTH_TEST); set(words); gl.bindTexture(gl.TEXTURE_2D,watlas); gl.uniform1i(words.u.atlas,0); gl.bindVertexArray(vw);
+    gl.uniform1f(words.u.only,0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,WN);
+    if(sel>=0){gl.uniform1f(words.u.only,1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,WN)}
+  }
+  gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(none);
+  pass(blur,Q,A,1/Q.w,0); pass(blur,C,Q,0,1/C.h); pass(mix_,null,A);
+  requestAnimationFrame(frame);
+}
+cv.addEventListener('webglcontextlost',()=>{$('fail').hidden=false});
+
+/* ---------- управление ---------- */
+const pts=new Map(), clampZ=z=>Math.min(3.2,Math.max(1,z)); let gap=0;
+const span=()=>{const[a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+cv.addEventListener('pointerdown',e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});vy=0;cv.setPointerCapture(e.pointerId);if(pts.size==2)gap=span();drag=drag||{m:0};if(pts.size>1)drag.m=99;$('hint').classList.add('off')});
+cv.addEventListener('pointermove',e=>{const q=pts.get(e.pointerId);if(!q||!drag)return;const dx=e.clientX-q.x,dy=e.clientY-q.y;q.x=e.clientX;q.y=e.clientY;
+  if(pts.size==2){const g=span();zoom=clampZ(zoom*g/(gap||g));gap=g;return}
+  if(pts.size>2)return; drag.m+=Math.abs(dx)+Math.abs(dy);yaw+=dx*.009/zoom;vy=dx*.35/zoom;pitch=Math.min(1.35,Math.max(-.35,pitch+dy*.006/zoom))});
+const up=e=>{if(!pts.delete(e.pointerId)||pts.size)return;if(drag&&drag.m<8&&e.type==='pointerup'){scene==='rose'?go('fly'):scene==='fly'?(sel<0||(wordT=SHOT)):go('rose')}drag=null};
+cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clampZ(zoom*Math.exp(-e.deltaY*.0015))},{passive:false});
+const hot=self.claude?.hot, save=()=>hot?.snapshot?.(()=>({hue}));
+const paint=()=>{[...$('hues').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===hue));document.body.style.setProperty('--glow',HUES[hue][1])};
+$('hues').innerHTML=HUES.map(([n,h])=>`<button type="button" aria-label="${n}" style="--h:${h}"></button>`).join('');
+[...$('hues').children].forEach((b,i)=>b.addEventListener('click',()=>{hue=i;paint();save()}));
+$('again').addEventListener('click',()=>{if(!calm)T=0;boom=goal=V=B=ai=0;rose=1;zoom=1;go('rose');first=true});
+const start=d=>{if(HUES[d?.hue])hue=d.hue;paint()};
+caption(1); paint(); hot?.ready?hot.ready(start):start(hot?.data);
+requestAnimationFrame(frame);
+}
+}
+</script>
+</body>
+</html>
