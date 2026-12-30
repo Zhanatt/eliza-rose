@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Елиза, я люблю тебя</title>
-<meta name="claude:search" content="Признание в любви для Елизы: 3D-роза на чёрном экране, сложенная из фразы «Елиза, я люблю тебя» на десятках языков. Роза распускается и взрывается словами, камера летит сквозь них и крупно выделяет фразу за фразой, затем слова собираются в бьющееся сердце и снова в розу. Сцену можно крутить и касаться, цвет меняется. Glyph rose, WebGL.">
+<meta name="claude:search" content="Признание в любви для Елизы на весь экран, без надписей и кнопок: 3D-роза из слов «Елиза, я люблю тебя» на разных языках распускается и взрывается словами, камера выделяет фразу за фразой, затем слова собираются в бьющееся сердце и снова в розу. Сцену можно крутить и касаться.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=JetBrains+Mono:wght@700&display=swap">
 <style>
 :root{--ink:#e9eef0;--dim:#8b989d;--line:#1d3a3a;--leaf:#4fe39a;--rose:#ff4f8b}
@@ -20,43 +20,15 @@ button,input{font:inherit;color:inherit}
 <style>
 @media(min-width:600px){#word{flex-basis:200px!important}}
 main{flex:1;min-height:0;position:relative}
-section{position:relative;pointer-events:none}section button{pointer-events:auto}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
-#hint{position:absolute;left:0;right:0;top:12px;margin:0;text-align:center;font-size:13px;color:var(--dim);pointer-events:none;transition:opacity 1.5s}
 #fail{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
 [hidden]{display:none!important}
 </style>
 <main>
   <canvas id="c" role="img" aria-label="Вращающаяся роза, сложенная из слов «Елиза, я люблю тебя» на разных языках"></canvas>
-  <p id="hint">Крутите и касайтесь</p>
   <p id="fail" hidden>Этот браузер не смог включить 3D-графику (WebGL 2). Откройте страницу в свежем Chrome или Safari.</p>
 </main>
-<style>
-section{padding:0 16px 14px;text-align:center}
-h1{margin:0;font:italic 600 clamp(32px,9.5vw,52px)/1.05 "Cormorant Garamond",Georgia,serif}
-#say{margin:8px 0 0;min-height:29px;font-size:19px;line-height:29px;color:#ff9dbf;transition:opacity .4s}
-#lang{margin:0;min-height:20px;font-size:13px;line-height:20px;color:var(--dim);transition:opacity .4s}
-.off{opacity:0}
-h1 span{display:inline-block;transition:color .5s,transform .5s,text-shadow .5s;color:#d9b9c5}
-h1 .on{color:#fff;transform:scale(1.05);text-shadow:0 0 22px var(--glow);transition-duration:.12s}
-.row{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:8px}
-#hues{display:flex}
-.row button{height:44px;padding:0 14px;border:1px solid #3a2830;border-radius:22px;background:none;cursor:pointer;font-size:15px}
-#hues button{width:44px;padding:0;border:0;display:grid;place-items:center}
-#hues button::before{content:"";width:20px;height:20px;border-radius:50%;background:var(--h)}
-#hues [aria-pressed=true]::before{outline:2px solid var(--ink);outline-offset:3px}
-</style>
-<section>
-  <h1><span>Елиза,</span> <span>я</span> <span>люблю</span> <span>тебя</span></h1>
-  <p id="say" dir="auto"></p>
-  <p id="lang"></p>
-  <div class="row">
-    <div id="hues" role="group" aria-label="Цвет лепестков"></div>
-    <button type="button" id="again">Заново</button>
-  </div>
-</section>
-
 <script id="shape" type="x-shader">
 vec3 petal(float k, float u, float v){
   float f = k / (PETALS - 1.);
@@ -232,7 +204,7 @@ void main(){
     float t=fract(T*.05*(.5+r)+a.w), an=a.z*PI+T*.12;
     P=vec3(sin(an),0,cos(an))*(.5+1.2*fract(r*17.))+vec3(0,-.5+2.2*t,0);
     U=vec3(cos(yaw+T*r),.2,sin(yaw+T*r))*.024; V=vec3(0,.032,0); n=vec3(0,.8,.6);
-    al=smoothstep(b.w,b.w+2.,T)*sin(t*PI)*.9; a.w;
+    al=smoothstep(b.w,b.w+2.,T)*sin(t*PI)*.9*smoothstep(2.6,4.2,-cam(P).z);
     col=tint*(.35+.65*fract(r*31.));
   }else{
     vec2 c=a.zw; float e=.012; P=surf(p,k,c);
@@ -288,9 +260,10 @@ void main(){
   vec2 k=vec2(q.x*1.06*c.x*.5/12.+.5,.5-q.y*.5); uv=vec2(k); col*=1.; al*=1.; 
   cell=vec2(mod(slot,4.),floor(slot/4.)); edge=q;
 }`,`#version 300 es
-precision highp float; uniform sampler2D atlas; in vec2 uv,edge; in vec3 col; in float al,halo; flat in vec2 cell; out vec4 o;
+precision highp float; uniform sampler2D atlas,big; uniform float only; in vec2 uv,edge; in vec3 col; in float al,halo; flat in vec2 cell; out vec4 o;
 void main(){vec2 k=clamp(uv,vec2(.004),vec2(.996)); float m=min(1.,textureGrad(atlas,(cell+k)/vec2(4,16),dFdx(uv)/vec2(4,16)*.7,dFdy(uv)/vec2(4,16)*.7).a*1.15)*al;
-  if(uv.y<0.||uv.y>1.)m=0.; vec2 d=smoothstep(1.,.3,abs(edge)); float g=halo*d.x*d.y; o=vec4(col*m,max(m,g)); if(o.a<.01)discard;}`);
+  if(uv.y<0.||uv.y>1.)m=0.;
+  if(only>.5)m=texture(big,vec2(.5+edge.x*.5,.5-edge.y*.5)).a*al; vec2 d=smoothstep(1.,.3,abs(edge)); float g=halo*d.x*d.y; o=vec4(col*m,max(m,g)); if(o.a<.01)discard;}`);
 
 const FULL=`#version 300 es
 out vec2 uv; void main(){uv=vec2(gl_VertexID&1,gl_VertexID>>1)*2.; gl_Position=vec4(uv*2.-1.,0,1);}`;
@@ -302,8 +275,7 @@ precision highp float; uniform sampler2D t,b; uniform vec3 tint; uniform float h
 void main(){vec2 p=(uv*2.-1.-vec2(0,shift))*vec2(asp,1)/max(asp,.75); float d=dot(p,p);
   vec3 bg=tint*tint*heat*(.30*exp(-d*1.3)+.10*exp(-d*.35));
   bg+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5)/255.;
-  float cap=mix(.08,1.,smoothstep(shift*.85,shift*1.2,uv.y));
-  o=vec4(bg*mix(.55,1.,cap)+(texture(t,uv).rgb+texture(b,uv).rgb*glow)*cap,1);}`);
+  o=vec4(bg+texture(t,uv).rgb+texture(b,uv).rgb*glow,1);}`);
 
 /* ---------- буферы ---------- */
 const buf=(d,loc,n,div)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);if(loc!=null){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(loc,div)}return b};
@@ -343,7 +315,18 @@ function phrases(){
   for(let i=0;i<WN;i++)wc[i*4]=ratio[wa[i*4+3]];
   gl.bindBuffer(gl.ARRAY_BUFFER,wcb); gl.bufferSubData(gl.ARRAY_BUFFER,0,wc);
 }
-phrases(); document.fonts?.load('italic 600 84px "Cormorant Garamond"','aЖү').then(phrases,()=>{});
+/* выделенная фраза рисуется отдельно, пиксель в пиксель с экраном */
+const btex=gl.createTexture(), bc=document.createElement('canvas'), MAXT=Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE));
+let bigSlot=0;
+function big(slot){
+  bigSlot=slot; const t=ALL[slot][2], F='"Cormorant Garamond",Georgia,"Times New Roman",serif', x=bc.getContext('2d');
+  x.font='italic 600 84px '+F; const q=Math.min(1,960/x.measureText(t).width), wide=90.45*ratio[slot];
+  const k=Math.min(Math.max(1200,cv.width)/wide,MAXT/wide,8); bc.width=Math.ceil(wide*k); bc.height=Math.ceil(128*k);
+  x.textAlign='center'; x.textBaseline='middle'; x.fillStyle='#fff'; x.font=`italic 600 ${84*q*k}px `+F; x.fillText(t,bc.width/2,bc.height/2);
+  gl.bindTexture(gl.TEXTURE_2D,btex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bc); gl.generateMipmap(gl.TEXTURE_2D);
+  for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);
+}
+phrases(); document.fonts?.load('italic 600 84px "Cormorant Garamond"','aЖү').then(()=>{phrases();big(bigSlot)},()=>{});
 
 /* ---------- буквы ---------- */
 const atlas=gl.createTexture();
@@ -389,9 +372,8 @@ function size(){
 }
 
 /* ---------- сценарий: роза → полёт по словам → сердце → роза ---------- */
-let scene='rose', st=0, first=true, V=0, B=0, rose=1, heat=.2, hl=0, sel=-1, ai=0, left=0, wordT=0, li=0, capT=0, beat=0, bw=-1;
+let scene='rose', st=0, first=true, V=0, B=0, rose=1, heat=.2, hl=0, sel=-1, ai=0, left=0, wordT=0, beat=0;
 const SHOTS=9, SHOT=1.65, aim=[0,-.6,0], aimTo=[0,-.6,0]; let far=7, farTo=7, tilt=.42;
-const caption=i=>{const[l,n,t]=ALL[i];$('say').lang=l;$('say').textContent=t;$('lang').textContent=n;$('say').className=$('lang').className=''; capT=0};
 function go(n){
   scene=n; st=0; hl=0; sel=-1;
   if(n==='fly'){B=0; left=SHOTS; wordT=SHOT-.9; aimTo[0]=aimTo[2]=0; aimTo[1]=-.5; tilt=.06}
@@ -402,7 +384,7 @@ function next(){
   if(!left--){go('heart');return}
   const slot=ai++%ALL.length; let best=1e9;
   for(let k=0;k<6;k++){const i=slot+k*ALL.length, x=wa[i*4]-aim[0], y=wa[i*4+1]-aim[1], z=wa[i*4+2]-aim[2], d=Math.abs(Math.hypot(x,y,z)-1.5); if(d<best){best=d;sel=i}}
-  hl=0; wordT=0; caption(slot);
+  hl=0; wordT=0; big(slot);
 }
 const pulse=t=>{t%=1.05; return Math.exp(-((t-.12)**2)/.0035)+.65*Math.exp(-((t-.36)**2)/.005)};
 function direct(dt){
@@ -424,9 +406,6 @@ function direct(dt){
     pitch=s(pitch,tilt,1.2);
     if(scene==='heart'){const to=.38*Math.sin(st*.8), d=((to-yaw+Math.PI)%6.28319+6.28319)%6.28319-Math.PI; yaw+=d*(1-Math.exp(-dt*2.2))}
   }
-  /* подпись: в полёте идёт за камерой, иначе листает языки сама */
-  capT+=dt; if(scene!=='fly'){if(capT>2.2)$('say').className=$('lang').className='off'; if(capT>2.6){li=li%SAY.length+1;caption(li)}}
-  const w=Math.floor(performance.now()/525)%5; if(w!==bw){bw=w;[...document.querySelectorAll('h1 span')].forEach((e,i)=>e.className=i===w?'on':'')}
 }
 /* ---------- кадр ---------- */
 let T=calm?20:0, yaw=.5, pitch=.42, vy=0, zoom=1, boom=0, goal=0, last=0, drag=null;
@@ -456,7 +435,7 @@ function frame(now){
   set(glyph); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,atlas); gl.uniform1i(glyph.u.atlas,0);
   gl.bindVertexArray(va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,N);
   if(V>0){
-    gl.disable(gl.DEPTH_TEST); set(words); gl.bindTexture(gl.TEXTURE_2D,watlas); gl.uniform1i(words.u.atlas,0); gl.bindVertexArray(vw);
+    gl.disable(gl.DEPTH_TEST); set(words); gl.bindTexture(gl.TEXTURE_2D,watlas); gl.uniform1i(words.u.atlas,0); gl.uniform1i(words.u.big,1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,btex); gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(vw);
     gl.uniform1f(words.u.only,0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,WN);
     if(sel>=0){gl.uniform1f(words.u.only,1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,WN)}
   }
@@ -469,20 +448,13 @@ cv.addEventListener('webglcontextlost',()=>{$('fail').hidden=false});
 /* ---------- управление ---------- */
 const pts=new Map(), clampZ=z=>Math.min(3.2,Math.max(1,z)); let gap=0;
 const span=()=>{const[a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
-cv.addEventListener('pointerdown',e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});vy=0;cv.setPointerCapture(e.pointerId);if(pts.size==2)gap=span();drag=drag||{m:0};if(pts.size>1)drag.m=99;$('hint').classList.add('off')});
+cv.addEventListener('pointerdown',e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});vy=0;cv.setPointerCapture(e.pointerId);if(pts.size==2)gap=span();drag=drag||{m:0};if(pts.size>1)drag.m=99;});
 cv.addEventListener('pointermove',e=>{const q=pts.get(e.pointerId);if(!q||!drag)return;const dx=e.clientX-q.x,dy=e.clientY-q.y;q.x=e.clientX;q.y=e.clientY;
   if(pts.size==2){const g=span();zoom=clampZ(zoom*g/(gap||g));gap=g;return}
   if(pts.size>2)return; drag.m+=Math.abs(dx)+Math.abs(dy);yaw+=dx*.009/zoom;vy=dx*.35/zoom;pitch=Math.min(1.35,Math.max(-.35,pitch+dy*.006/zoom))});
 const up=e=>{if(!pts.delete(e.pointerId)||pts.size)return;if(drag&&drag.m<8&&e.type==='pointerup'){scene==='rose'?go('fly'):scene==='fly'?(sel<0||(wordT=SHOT)):go('rose')}drag=null};
 cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clampZ(zoom*Math.exp(-e.deltaY*.0015))},{passive:false});
-const hot=self.claude?.hot, save=()=>hot?.snapshot?.(()=>({hue}));
-const paint=()=>{[...$('hues').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===hue));document.body.style.setProperty('--glow',HUES[hue][1])};
-$('hues').innerHTML=HUES.map(([n,h])=>`<button type="button" aria-label="${n}" style="--h:${h}"></button>`).join('');
-[...$('hues').children].forEach((b,i)=>b.addEventListener('click',()=>{hue=i;paint();save()}));
-$('again').addEventListener('click',()=>{if(!calm)T=0;boom=goal=V=B=ai=0;rose=1;zoom=1;go('rose');first=true});
-const start=d=>{if(HUES[d?.hue])hue=d.hue;paint()};
-caption(1); paint(); hot?.ready?hot.ready(start):start(hot?.data);
 requestAnimationFrame(frame);
 }
 }
